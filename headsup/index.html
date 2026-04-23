@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Heads Up!</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #1a1a2e;
+    --card: #16213e;
+    --accent: #e94560;
+    --accent2: #0f3460;
+    --text: #eee;
+    --green: #27ae60;
+    --red: #c0392b;
+    --orange: #f39c12;
+  }
+
+  html, body {
+    height: 100%; width: 100%;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    overflow: hidden;
+    touch-action: manipulation;
+    -webkit-user-select: none; user-select: none;
+  }
+
+  .screen { display: none; height: 100%; width: 100%; position: absolute; top: 0; left: 0; }
+  .screen.active { display: flex; }
+
+  /* ---- MENU ---- */
+  #menu {
+    flex-direction: column; align-items: center; justify-content: flex-start;
+    padding: 2rem 1rem; gap: 1rem; overflow-y: auto;
+  }
+  #menu h1 { font-size: 2.4rem; color: var(--accent); margin-bottom: .5rem; letter-spacing: 2px; }
+  #menu p.sub { color: #aaa; font-size: .85rem; margin-bottom: .5rem; }
+
+  .cat-grid {
+    display: grid; grid-template-columns: repeat(2, 1fr);
+    gap: .75rem; width: 100%; max-width: 420px;
+  }
+  .cat-btn {
+    background: var(--card); border: 2px solid var(--accent2);
+    border-radius: 14px; padding: 1.1rem .6rem;
+    color: var(--text); font-size: 1rem; font-weight: 600;
+    cursor: pointer; transition: all .15s;
+    display: flex; flex-direction: column; align-items: center; gap: .35rem;
+  }
+  .cat-btn span.emoji { font-size: 1.8rem; }
+  .cat-btn:active { transform: scale(.95); border-color: var(--accent); }
+
+  .settings-row {
+    display: flex; align-items: center; gap: 1rem;
+    background: var(--card); border-radius: 12px;
+    padding: .7rem 1.2rem; width: 100%; max-width: 420px;
+    justify-content: space-between;
+  }
+  .settings-row label { font-size: .95rem; }
+  .settings-row select, .settings-row input {
+    background: var(--accent2); color: var(--text); border: none;
+    border-radius: 8px; padding: .4rem .6rem; font-size: 1rem;
+  }
+
+  /* ---- COUNTDOWN ---- */
+  #countdown {
+    flex-direction: column; align-items: center; justify-content: center;
+    background: var(--accent2); font-size: 8rem; font-weight: 800;
+  }
+  #countdown .hint { font-size: 1.1rem; color: #aaa; margin-top: 1rem; }
+
+  /* ---- GAME ---- */
+  #game {
+    flex-direction: column; align-items: center; justify-content: center;
+    transition: background .25s;
+  }
+  #game.neutral { background: var(--accent2); }
+  #game.correct { background: var(--green); }
+  #game.pass { background: var(--red); }
+
+  #game .timer {
+    position: absolute; top: 1.5rem; left: 50%; transform: translateX(-50%);
+    font-size: 2rem; font-weight: 700; opacity: .8;
+  }
+  #game .word {
+    font-size: 3.2rem; font-weight: 800; text-align: center;
+    padding: 0 1.5rem; line-height: 1.2;
+    text-transform: uppercase; letter-spacing: 2px;
+  }
+  #game .instruction {
+    position: absolute; bottom: 2rem; font-size: .95rem; color: rgba(255,255,255,.6);
+    text-align: center; padding: 0 2rem;
+  }
+
+  /* ---- RESULTS ---- */
+  #results {
+    flex-direction: column; align-items: center; justify-content: flex-start;
+    padding: 2rem 1rem; gap: .8rem; overflow-y: auto;
+  }
+  #results h2 { font-size: 2rem; color: var(--accent); }
+  #results .score-big { font-size: 4rem; font-weight: 800; }
+  .result-list { width: 100%; max-width: 400px; }
+  .result-item {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: .6rem 1rem; border-radius: 10px; margin-bottom: .4rem;
+    font-size: 1.05rem; font-weight: 600;
+  }
+  .result-item.got-it { background: rgba(39,174,96,.25); }
+  .result-item.passed { background: rgba(192,57,43,.25); color: #e88; }
+  .result-item .icon { font-size: 1.3rem; }
+
+  .btn {
+    background: var(--accent); color: #fff; border: none;
+    border-radius: 12px; padding: .85rem 2.5rem;
+    font-size: 1.1rem; font-weight: 700; cursor: pointer;
+    margin-top: .5rem; transition: transform .1s;
+  }
+  .btn:active { transform: scale(.95); }
+  .btn.secondary { background: var(--accent2); }
+
+  @media (orientation: landscape) {
+    #game .word { font-size: 4rem; }
+    #game .timer { top: .8rem; font-size: 1.6rem; }
+  }
+</style>
+</head>
+<body>
+
+<!-- MENU -->
+<div id="menu" class="screen active">
+  <h1>HEADS UP!</h1>
+  <p class="sub">Pick a category, hold phone on forehead, guess the word!</p>
+
+  <div class="settings-row">
+    <label>Timer</label>
+    <select id="timerSelect">
+      <option value="30">30s</option>
+      <option value="60" selected>60s</option>
+      <option value="90">90s</option>
+      <option value="120">120s</option>
+    </select>
+  </div>
+
+  <div class="cat-grid" id="catGrid"></div>
+</div>
+
+<!-- COUNTDOWN -->
+<div id="countdown" class="screen">
+  <div id="countNum">3</div>
+  <div class="hint">Hold phone on your forehead!</div>
+</div>
+
+<!-- GAME -->
+<div id="game" class="screen neutral">
+  <div class="timer" id="timerDisplay">60</div>
+  <div class="word" id="wordDisplay">WORD</div>
+  <div class="instruction">Tilt <b>forward</b> = correct &nbsp;|&nbsp; Tilt <b>back</b> = pass<br>Or tap left/right side of screen</div>
+</div>
+
+<!-- RESULTS -->
+<div id="results" class="screen">
+  <h2>Round Over!</h2>
+  <div class="score-big" id="scoreDisplay">0</div>
+  <div style="color:#aaa;margin-bottom:.5rem;" id="scoreSub">correct</div>
+  <div class="result-list" id="resultList"></div>
+  <button class="btn" id="playAgainBtn">Play Again</button>
+  <button class="btn secondary" id="menuBtn">Menu</button>
+</div>
+
+<script>
+const CATEGORIES = {
+  animals: {
+    emoji: "🐾", name: "Animals",
+    words: ["elephant","giraffe","penguin","dolphin","kangaroo","octopus","chameleon","flamingo","gorilla","cheetah","porcupine","jellyfish","rhinoceros","peacock","hamster","buffalo","lobster","parrot","crocodile","seahorse","panther","koala","vulture","armadillo","wolverine","platypus","iguana","falcon","moose","otter","pelican","salamander","bat","cobra","eagle","fox","hedgehog","jaguar","llama","meerkat"]
+  },
+  movies: {
+    emoji: "🎬", name: "Movies",
+    words: ["titanic","jaws","avatar","inception","gladiator","frozen","rocky","jumanji","shrek","matrix","interstellar","batman","spiderman","aladdin","ghostbusters","grease","psycho","alien","predator","terminator","transformers","ratatouille","brave","coco","moana","dumbo","bambi","mulan","cars","up","elf","trolls","sing","turbo","bolt","tangled","encanto","nemo","pinocchio","luca"]
+  },
+  celebrities: {
+    emoji: "⭐", name: "Celebrities",
+    words: ["beyonce","drake","taylor swift","elon musk","oprah","brad pitt","lady gaga","lebron james","adele","tom hanks","rihanna","dwayne johnson","ariana grande","will smith","jennifer lopez","keanu reeves","billie eilish","morgan freeman","shakira","snoop dogg","madonna","eminem","ellen","kanye west","serena williams","cardi b","justin bieber","selena gomez","post malone","lizzo","bad bunny","dua lipa","harry styles","zendaya","chris hemsworth","margot robbie","ryan reynolds","scarlett johansson","leonardo dicaprio","meryl streep"]
+  },
+  food: {
+    emoji: "🍕", name: "Food & Drink",
+    words: ["pizza","sushi","burrito","pancake","croissant","lobster","pretzel","guacamole","tiramisu","lasagna","dumpling","cheesecake","waffle","taco","kebab","ramen","brownie","smoothie","churro","paella","mozzarella","baguette","risotto","gelato","falafel","hummus","baklava","nachos","ceviche","fondue","gnocchi","poutine","edamame","kimchi","bruschetta","empanada","macaron","pierogi","souvlaki","bibimbap"]
+  },
+  actions: {
+    emoji: "🏃", name: "Act It Out",
+    words: ["surfing","juggling","sneezing","moonwalk","karate","limbo","skydiving","hula hoop","bowling","tightrope","yoga","breakdance","fishing","archery","skiing","drumming","lasso","fencing","hopscotch","rowing","weightlifting","boxing","salsa","cannonball","cartwheel","arm wrestling","jumping rope","rock climbing","belly flop","headstand","somersault","backstroke","dribbling","serving","pitching","slam dunk","freestyle","push ups","planking","dabbing"]
+  },
+  history: {
+    emoji: "📜", name: "History",
+    words: ["cleopatra","napoleon","vikings","pyramids","gladiator","samurai","renaissance","titanic","apollo eleven","berlin wall","shakespeare","columbus","genghis khan","spartacus","black plague","roman empire","trojan horse","french revolution","declaration of independence","world war two","cold war","magna carta","silk road","industrial revolution","ancient greece","alexander the great","julius caesar","marco polo","king tut","machu picchu","stonehenge","great wall","atlantis","pompeii","mayflower","gold rush","prohibition","woodstock","moon landing","boston tea party"]
+  },
+  sports: {
+    emoji: "⚽", name: "Sports",
+    words: ["basketball","soccer","tennis","swimming","gymnastics","volleyball","baseball","hockey","golf","cricket","rugby","badminton","boxing","wrestling","surfing","skateboarding","snowboarding","lacrosse","fencing","archery","curling","polo","rowing","sailing","marathon","triathlon","dodgeball","kickball","ping pong","billiards","darts","bobsled","luge","javelin","hurdles","high jump","long jump","shot put","decathlon","relay race"]
+  },
+  science: {
+    emoji: "🔬", name: "Science",
+    words: ["black hole","dinosaur","earthquake","volcano","tornado","photosynthesis","gravity","microscope","telescope","atom","molecule","bacteria","virus","magnet","laser","robot","satellite","asteroid","eclipse","supernova","evolution","fossil","glacier","tsunami","aurora","constellation","neutron","proton","electron","chromosome","dna","enzyme","isotope","nebula","quasar","plasma","prism","spectrum","catalyst","genome"]
+  }
+};
+
+let currentCat = null;
+let deck = [];
+let deckIndex = 0;
+let results = [];
+let timer = 60;
+let timerInterval = null;
+let motionEnabled = false;
+let cooldown = false;
+const TILT_THRESHOLD = 35;
+
+// --- Build category grid ---
+const catGrid = document.getElementById('catGrid');
+Object.entries(CATEGORIES).forEach(([key, cat]) => {
+  const btn = document.createElement('button');
+  btn.className = 'cat-btn';
+  btn.innerHTML = `<span class="emoji">${cat.emoji}</span>${cat.name}`;
+  btn.addEventListener('click', () => startGame(key));
+  catGrid.appendChild(btn);
+});
+
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function vibrate(ms) {
+  if (navigator.vibrate) navigator.vibrate(ms);
+}
+
+// --- Start game ---
+function startGame(catKey) {
+  currentCat = catKey;
+  deck = shuffle(CATEGORIES[catKey].words);
+  deckIndex = 0;
+  results = [];
+  timer = parseInt(document.getElementById('timerSelect').value);
+
+  showScreen('countdown');
+  let count = 3;
+  document.getElementById('countNum').textContent = count;
+
+  const ci = setInterval(() => {
+    count--;
+    if (count > 0) {
+      document.getElementById('countNum').textContent = count;
+    } else {
+      clearInterval(ci);
+      beginRound();
+    }
+  }, 1000);
+}
+
+function beginRound() {
+  showScreen('game');
+  requestMotion();
+  showWord();
+  document.getElementById('timerDisplay').textContent = timer;
+
+  timerInterval = setInterval(() => {
+    timer--;
+    document.getElementById('timerDisplay').textContent = timer;
+    if (timer <= 5) vibrate(50);
+    if (timer <= 0) endRound();
+  }, 1000);
+}
+
+function showWord() {
+  const gameEl = document.getElementById('game');
+  gameEl.className = 'screen active neutral';
+  if (deckIndex >= deck.length) {
+    deck = shuffle(deck);
+    deckIndex = 0;
+  }
+  document.getElementById('wordDisplay').textContent = deck[deckIndex];
+}
+
+function answer(correct) {
+  if (cooldown) return;
+  cooldown = true;
+
+  const gameEl = document.getElementById('game');
+  results.push({ word: deck[deckIndex], correct });
+  deckIndex++;
+
+  gameEl.className = `screen active ${correct ? 'correct' : 'pass'}`;
+  vibrate(correct ? [80] : [40, 60, 40]);
+
+  setTimeout(() => {
+    cooldown = false;
+    if (timer > 0) showWord();
+  }, 600);
+}
+
+function endRound() {
+  clearInterval(timerInterval);
+  showScreen('results');
+
+  const correctCount = results.filter(r => r.correct).length;
+  document.getElementById('scoreDisplay').textContent = correctCount;
+  document.getElementById('scoreSub').textContent =
+    `${correctCount} correct, ${results.length - correctCount} passed`;
+
+  const list = document.getElementById('resultList');
+  list.innerHTML = '';
+  results.forEach(r => {
+    const div = document.createElement('div');
+    div.className = `result-item ${r.correct ? 'got-it' : 'passed'}`;
+    div.innerHTML = `<span>${r.word}</span><span class="icon">${r.correct ? '✅' : '❌'}</span>`;
+    list.appendChild(div);
+  });
+}
+
+// --- Touch controls (tap left = pass, tap right = correct) ---
+document.getElementById('game').addEventListener('click', (e) => {
+  const x = e.clientX;
+  const half = window.innerWidth / 2;
+  answer(x >= half);
+});
+
+// --- Motion controls ---
+function requestMotion() {
+  if (motionEnabled) return;
+  if (typeof DeviceMotionEvent !== 'undefined' &&
+      typeof DeviceMotionEvent.requestPermission === 'function') {
+    DeviceMotionEvent.requestPermission().then(state => {
+      if (state === 'granted') enableMotion();
+    }).catch(() => {});
+  } else {
+    enableMotion();
+  }
+}
+
+function enableMotion() {
+  motionEnabled = true;
+  window.addEventListener('deviceorientation', handleOrientation);
+}
+
+function handleOrientation(e) {
+  if (!document.getElementById('game').classList.contains('active')) return;
+  const beta = e.beta;
+  if (beta === null) return;
+
+  // Phone on forehead: beta ~90. Tilt forward (top away): beta drops. Tilt back (top toward): beta rises.
+  if (beta < 90 - TILT_THRESHOLD) {
+    answer(true);
+  } else if (beta > 90 + TILT_THRESHOLD) {
+    answer(false);
+  }
+}
+
+// --- Results buttons ---
+document.getElementById('playAgainBtn').addEventListener('click', () => startGame(currentCat));
+document.getElementById('menuBtn').addEventListener('click', () => showScreen('menu'));
+
+// Prevent scrolling
+document.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+</script>
+</body>
+</html>
